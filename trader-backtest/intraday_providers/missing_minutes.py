@@ -1,6 +1,6 @@
 """Pure retrospective minute diagnostics, never bar admission or gap repair.
 
-Only a reviewed Alpaca SIP US-stock odd-lot rule can explain an absent bar.
+Only reviewed Alpaca SIP US-stock minute-condition rules can explain an absent bar.
 Callers supply archived bytes and capture metadata; this module performs no
 file or network IO and is deliberately not called by acquisition or replay.
 """
@@ -16,20 +16,27 @@ from urllib.parse import urlsplit
 BAR_PRESENT = "BAR_PRESENT"
 NO_BAR_CONSISTENT_WITH_TRADE_CONDITIONS = "NO_BAR_CONSISTENT_WITH_TRADE_CONDITIONS"
 GAP_UNEXPLAINED = "GAP_UNEXPLAINED"
-RULE_ID = "ALPACA_SIP_STOCK_ODD_LOT_MINUTE_V1"
+RULE_ID = "ALPACA_SIP_STOCK_CONDITIONS_MINUTE_V2"
 RULE_URL = "https://docs.alpaca.markets/us/docs/market-data-faq"
 _NS = 1000000000
 _EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
 _TIMESTAMP = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)")
 # Narrow reviewed subset. Other conditions/tapes remain unexplained, even
 # when an I tag is also present. Space is a condition, not empty text.
-_TAPES = {" ": "AB", "@": "C", "F": "ABC", "I": "ABC"}
+_TAPES = {" ": "AB", "@": "C", "F": "ABC", "I": "ABC", "4": "ABC", "W": "C"}
+_NO_OHLC_UPDATES = frozenset(("I", "4", "W"))
 _ROWS = (
     "` `  | Regular Sale  | AB  | MD  | 🟢  | 🟢  | 🟢",
     "`@`  | Regular Sale  | CO  | MD  | 🟢  | 🟢  | 🟢",
     "`F`  | Intermarket Sweep  | ABC  | MD  | 🟢  | 🟢  | 🟢",
     "`I`  | Odd Lot Trade  | ABCO  | MD  | 🔴  | 🔴  | 🟢",
 )
+# Require these exact additional source rows only for the added conditions.
+# In particular, the different DAILY row for 4 cannot certify a minute rule.
+_ADDITIONAL_ROWS = {
+    "4": "`4`  | Derivatively Priced  | ABC  | M  | 🔴  | 🔴  | 🟢",
+    "W": "`W`  | Average Price Trade  | CO  | MD  | 🔴  | 🔴  | 🟢",
+}
 _POLICIES = (
     "Minute and daily bars are aggregated from trades.",
     "A trade can have more than one condition. In this case the strictest rule is applied.",
@@ -41,7 +48,10 @@ _POLICIES = (
 class RawResponse:
     """Archived GET response; no credentials or authentication headers.
 
-    content_length describes these exact stored, uncompressed bytes. If a
+    content_length is the measured length of these stored, uncompressed bytes,
+    NOT a claim that an HTTP Content-Length header was received. A completed
+    chunked capture can supply len(body) after its recorder establishes EOF;
+    its original HTTP headers remain unchanged in the capture provenance. If a
     capture cannot establish body completion and length, do not assert them.
     A missing/false completion flag or mismatching length prevents explanation.
     params must retain the actual wire boundaries, feed, limit and sort.
@@ -112,7 +122,8 @@ def _response(evidence, provider, feed, ticker, start, end, kind):
     proof.update(raw_sha256=_sha(evidence.body), http_status=evidence.http_status if type(evidence.http_status) is int else None,
                  response_bytes=len(evidence.body), raw_hash_matches=evidence.raw_sha256 == _sha(evidence.body),
                  body_completion_asserted=evidence.body_complete is True,
-                 content_length=evidence.content_length if type(evidence.content_length) is int else None)
+                 content_length=evidence.content_length if type(evidence.content_length) is int else None,
+                 content_length_basis="MEASURED_STORED_BODY_BYTES_NOT_HTTP_HEADER")
     prefix = kind.upper() + "_"
     try:
         if provider != "ALPACA" or evidence.provider.upper() != provider or evidence.feed.upper() != feed:
@@ -127,13 +138,15 @@ def _response(evidence, provider, feed, ticker, start, end, kind):
             raise ValueError("RAW_HASH_MISMATCH")
         captured_after_end = _ns(evidence.retrieved_at) >= end
         params = evidence.params
-        allowed = {"start", "end", "feed", "limit", "sort", "asof", "page_token"}
+        allowed = {"start", "end", "feed", "limit", "sort", "asof", "currency", "page_token"}
         if kind == "bars":
             allowed |= {"timeframe", "adjustment"}
         if not isinstance(params, dict) or set(params) - allowed:
             raise ValueError("UNSUPPORTED_REQUEST_PARAMETERS")
         if params.get("feed") != feed.lower() or params.get("sort") not in ("asc", "desc"):
             raise ValueError("REQUEST_FEED_OR_SORT_MISMATCH")
+        if "currency" in params and params["currency"] != "USD":
+            raise ValueError("REQUEST_CURRENCY_UNSUPPORTED")
         if type(params.get("limit")) is not int or not 1 <= params["limit"] <= 10000:
             raise ValueError("REQUEST_LIMIT_UNKNOWN")
         begin, finish = _ns(params.get("start")), _ns(params.get("end"))
@@ -174,6 +187,7 @@ def _response(evidence, provider, feed, ticker, start, end, kind):
         errors.append(prefix + "DUPLICATE_BARS")
     proof.update(provider=provider, feed=feed, endpoint=expected_url,
                  request={key: params[key] for key in sorted(params) if key != "page_token"},
+                 currency_explicitly_requested="currency" in params,
                  retrieved_at=evidence.retrieved_at, complete_in_api_scope=not errors,
                  capture_after_interval_end=captured_after_end,
                  records=len(rows), next_page_token_present=bool(body.get("next_page_token")),
@@ -195,9 +209,13 @@ def _rule(source):
             raise ValueError()
     except (ValueError, TypeError, AttributeError, UnicodeError, OverflowError):
         return None, ["RULE_SOURCE_UNSUPPORTED_OR_UNBOUND"]
-    return {"id": RULE_ID, "source_url": RULE_URL, "text_sha256": text_hash,
+    additional = {code: row for code, row in _ADDITIONAL_ROWS.items() if row in text}
+    return {"id": RULE_ID, "supersedes": "ALPACA_SIP_STOCK_ODD_LOT_MINUTE_V1",
+            "source_url": RULE_URL, "text_sha256": text_hash,
             "captured_at": source.captured_at, "scope": "Alpaca SIP US stocks, tapes A/B/C, minute bars",
-            "rule": "I excludes all OHLC price updates; strictest condition wins; volume alone does not emit a bar"}, []
+            "supported_conditions": [code for code in _TAPES if code not in _ADDITIONAL_ROWS] + list(additional),
+            "additional_minute_source_rows": additional,
+            "rule": "Matching documented I/4/W minute rules exclude all OHLC price updates; strictest condition wins; volume alone does not emit a bar"}, []
 
 
 def classify_minute(provider, feed, ticker, start, end, bars_response=None,
@@ -223,6 +241,7 @@ def classify_minute(provider, feed, ticker, start, end, bars_response=None,
         interval={"start": _utc(begin), "end_exclusive": _utc(finish), "timezone": "UTC"},
         reasons=[], evidence={}, reconstruction_blocking=True, may_bridge_gap=False,
         bars_created=0, native_admission_assessed=False, historical_pit_availability="NOT_ESTABLISHED",
+        numeric_price_volume_basis_compatibility="NOT_ASSESSED",
         limitations=["API-scope completeness is not absolute market/tape completeness",
                      "Hashes bind supplied bytes, not their authenticity or completeness alone",
                      "Retrieval and document-capture times do not establish historical availability",
@@ -271,9 +290,11 @@ def classify_minute(provider, feed, ticker, start, end, bars_response=None,
         tapes[tape] += 1
         if any(code not in _TAPES for code in codes):
             reasons.add("UNKNOWN_OR_UNSUPPORTED_CONDITION")
+        elif any(code not in rule["supported_conditions"] for code in codes):
+            reasons.add("CONDITION_RULE_SOURCE_MISSING")
         elif any(tape not in _TAPES[code] for code in codes):
             reasons.add("CONDITION_TAPE_MISMATCH")
-        elif "I" not in codes:
+        elif not _NO_OHLC_UPDATES.intersection(codes):
             price_updates += 1
     result["evidence"]["trades"].update(trade_count=len(trades), condition_counts=dict(conditions),
         exchange_counts=dict(exchanges), tape_counts=dict(tapes), price_updating_trades=price_updates)

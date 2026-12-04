@@ -1,0 +1,36 @@
+{
+  "archive_member": "sources/official-documents-scope.json",
+  "archive_sha256": "917ab7b5862a9b82c2a99ffdfbd537ae3b3cb4dcd4a04f01af4ca16a2dce2fdf",
+  "captured_at": "2026-11-20T09:06:53.310Z",
+  "condition_rows": [
+    "` `  | Regular Sale  | AB  | MD  | 🟢  | 🟢  | 🟢",
+    "`@`  | Regular Sale  | CO  | MD  | 🟢  | 🟢  | 🟢",
+    "`F`  | Intermarket Sweep  | ABC  | MD  | 🟢  | 🟢  | 🟢",
+    "`I`  | Odd Lot Trade  | ABCO  | MD  | 🔴  | 🔴  | 🟢",
+    "`W`  | Average Price Trade  | CO  | MD  | 🔴  | 🔴  | 🟢",
+    "`4`  | Derivatively Priced  | ABC  | M  | 🔴  | 🔴  | 🟢"
+  ],
+  "limitations": [
+    "Archived documentation scope only; no absolute provider completeness or historical availability guarantee.",
+    "This fixture is evidence for diagnostics only and does not permit gap bridging or change bar admission."
+  ],
+  "policies": [
+    "Minute and daily bars are aggregated from trades.",
+    "A trade can have more than one condition. In this case the strictest rule is applied.",
+    "the bar is only emitted if none of its fields (open, high, low, close, volume) are 0."
+  ],
+  "rule_id": "ALPACA_SIP_STOCK_CONDITIONS_MINUTE_V2",
+  "scope": "Alpaca SIP US-stock minute bars; helper supports tapes A/B/C only. W applies only to C within that scope; 4 uses the minute M row, not its different daily D row.",
+  "source_packages": [
+    {
+      "filename": "exit-gaps.zip",
+      "sha256": "8f758f31e4bb6c7d0dc60744cbc79ae08d7451cd5c6463cdb5056e7497ce93a5"
+    },
+    {
+      "filename": "aip-gap.zip",
+      "sha256": "4040e6f4f81061be3836a0c72f47380bc71070c46fcad4b0f0e1056ab88b0f01"
+    }
+  ],
+  "source_url": "https://docs.alpaca.markets/us/docs/market-data-faq",
+  "text": "Minute and daily bars are aggregated from trades.\n` `  | Regular Sale  | AB  | MD  | 🟢  | 🟢  | 🟢\n`@`  | Regular Sale  | CO  | MD  | 🟢  | 🟢  | 🟢\n`F`  | Intermarket Sweep  | ABC  | MD  | 🟢  | 🟢  | 🟢\n`I`  | Odd Lot Trade  | ABCO  | MD  | 🔴  | 🔴  | 🟢\n`W`  | Average Price Trade  | CO  | MD  | 🔴  | 🔴  | 🟢\n`4`  | Derivatively Priced  | ABC  | M  | 🔴  | 🔴  | 🟢\nA trade can have more than one condition. In this case the strictest rule is applied.\nthe bar is only emitted if none of its fields (open, high, low, close, volume) are 0."
+}
