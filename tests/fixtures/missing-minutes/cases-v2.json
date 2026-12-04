@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "asof": "2026-11-13",
+      "bars_currency": "USD",
+      "case_id": "AIP-2026-06-30",
+      "end_exclusive": "2026-06-30T14:51:00Z",
+      "expected_trade_count": 28,
+      "groups": [
+        {
+          "conditions": [
+            "@",
+            "I"
+          ],
+          "count": 12
+        },
+        {
+          "conditions": [
+            "@",
+            "F",
+            "I"
+          ],
+          "count": 15
+        },
+        {
+          "conditions": [
+            "@",
+            "4",
+            "I"
+          ],
+          "count": 1
+        }
+      ],
+      "response_framing": "chunked",
+      "session": "2026-06-30",
+      "source": {
+        "package": "aip-gap.zip",
+        "raw_sha256": "304fd0c799513f1018668801c183afea4f9e9544534479d506637df35db8ed57",
+        "request_member": "network/NEW-AIP-20260630-1450-ONE/request.json",
+        "response_metadata_member": "network/NEW-AIP-20260630-1450-ONE/result.json",
+        "used_only_for": "Condition-count distribution, identity conventions and HTTP framing; no actual trade records copied."
+      },
+      "start": "2026-06-30T14:50:00Z",
+      "ticker": "AIP",
+      "trade_currency_parameter_present": false,
+      "trade_header_template": {
+        "transfer-encoding": "chunked"
+      },
+      "trades_currency": null
+    },
+    {
+      "asof": "2026-11-13",
+      "bars_currency": "USD",
+      "case_id": "FA-2026-08-07",
+      "end_exclusive": "2026-08-07T15:23:00Z",
+      "expected_trade_count": 17,
+      "groups": [
+        {
+          "conditions": [
+            "@",
+            "I"
+          ],
+          "count": 15
+        },
+        {
+          "conditions": [
+            "@",
+            "4",
+            "W"
+          ],
+          "count": 2
+        }
+      ],
+      "response_framing": "content-length",
+      "session": "2026-08-07",
+      "source": {
+        "package": "exit-gaps.zip",
+        "raw_sha256": "1a4bfa3296eba4f02f290cf36272b97b4236cfed063ab8e0e9868c14f919059f",
+        "request_member": "network/02-FA-2026-08-07-1522/request.json",
+        "response_metadata_member": "network/02-FA-2026-08-07-1522/result.json",
+        "used_only_for": "Condition-count distribution, identity conventions and HTTP framing; no actual trade records copied."
+      },
+      "start": "2026-08-07T15:22:00Z",
+      "ticker": "FA",
+      "trade_currency_parameter_present": false,
+      "trade_header_template": {
+        "content-length": "MEASURE_SYNTHETIC_BODY_BYTES"
+      },
+      "trades_currency": null
+    },
+    {
+      "asof": "2026-11-13",
+      "bars_currency": "USD",
+      "case_id": "CHYM-2026-08-27",
+      "end_exclusive": "2026-08-27T16:47:00Z",
+      "expected_trade_count": 18,
+      "groups": [
+        {
+          "conditions": [
+            "@",
+            "I"
+          ],
+          "count": 8
+        },
+        {
+          "conditions": [
+            "@",
+            "4",
+            "I"
+          ],
+          "count": 10
+        }
+      ],
+      "response_framing": "content-length",
+      "session": "2026-08-27",
+      "source": {
+        "package": "exit-gaps.zip",
+        "raw_sha256": "bdf446d6b8c7307162a19d39ca88d33a1189e7cf492925e69757cc5b37777120",
+        "request_member": "network/03-CHYM-2026-08-27-1646/request.json",
+        "response_metadata_member": "network/03-CHYM-2026-08-27-1646/result.json",
+        "used_only_for": "Condition-count distribution, identity conventions and HTTP framing; no actual trade records copied."
+      },
+      "start": "2026-08-27T16:46:00Z",
+      "ticker": "CHYM",
+      "trade_currency_parameter_present": false,
+      "trade_header_template": {
+        "content-length": "MEASURE_SYNTHETIC_BODY_BYTES"
+      },
+      "trades_currency": null
+    }
+  ],
+  "description": "Synthetic regression records generated from condition-group counts of the three archived cases. There are no real prices, sizes, trade IDs, exchanges or individual trade timestamps in this fixture.",
+  "fixture_kind": "SYNTHETIC",
+  "generation": {
+    "exchange": "X",
+    "missing_bar": "No bar at the exact case start; surrounding bars, if generated, are synthetic.",
+    "price": 100.0,
+    "size": 1,
+    "tape": "C",
+    "timestamp": "case start + 1 second + zero_based_record_index seconds",
+    "trade_id": "1000 + zero_based_record_index"
+  },
+  "required_invariants": {
+    "bars_created": 0,
+    "may_bridge_gap": false,
+    "reconstruction_blocking": true
+  }
+}

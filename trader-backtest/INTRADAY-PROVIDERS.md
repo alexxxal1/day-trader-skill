@@ -162,19 +162,42 @@ sie führt keinerlei Datei- oder Netzwerkzugriffe aus.
 * `GAP_UNEXPLAINED`: Keine ausreichend belegte Erklärung. Dies bedeutet
   weder Downloadfehler noch Handelsstillstand oder einen handelsfreien Zeitraum.
 
-Die erste Regelversion unterstützt ausschließlich Alpaca SIP US-Aktien auf
-Tape A/B/C und die geprüften Codes SPACE (U+0020), `@`, `F`, `I` mit ihren
-jeweils passenden Tapes. Alle zurückgegebenen Trades müssen die passende
-`I`-Condition tragen, welche OHLC-Preisupdates ausschließt; bei mehreren
-Conditions gilt die strengste Regel. Volume allein erzeugt keine Bar.
+Regelversion `ALPACA_SIP_STOCK_CONDITIONS_MINUTE_V2` erweitert den bisherigen
+Odd-Lot-Umfang (`ALPACA_SIP_STOCK_ODD_LOT_MINUTE_V1`) ausschließlich um zwei
+belegte Aktien-Minutenregeln. Unterstützt bleiben Alpaca SIP und Tape A/B/C:
+
+| Condition | Unterstützte Tapes | OHLC-Preisupdates bei Minutenbars |
+|---|---|---|
+| SPACE (U+0020) | A/B | zulässig |
+| `@` | C | zulässig |
+| `F` | A/B/C | zulässig |
+| `I` | A/B/C | ausgeschlossen |
+| `4` | A/B/C | ausgeschlossen |
+| `W` | C | ausgeschlossen |
+
+Bei mehreren Conditions gilt die strengste **zutreffende, belegte** Regel.
+Jeder zurückgegebene Trade muss daher mindestens eine passende `I`-, `4`-
+oder `W`-Condition tragen; auch ein regulärer preisaktualisierender Trade
+verhindert die Erklärung. Unbekannte Conditions oder unpassende Tapes bleiben
+trotz `I` ungeklärt. Die offizielle `W`-Zeile umfasst C/O; O bleibt außerhalb
+dieses Helpers. Für `4` gilt ausschließlich die Minutenzeile `M`, nicht die
+abweichende Daily-Zeile `D`. Volume allein erzeugt keine Bar.
 Regelquelle ist die offizielle [Market Data FAQ](https://docs.alpaca.markets/us/docs/market-data-faq),
 Abschnitt „How are bars aggregated?“. Ein gespeicherter Textbeleg muss die
 passende Aktien-Tabelle, Kombinations- und Ausgaberegel enthalten und an seinen
-Hash gebunden sein. Ein frei gesetztes VERIFIED-Label genügt nicht.
+Hash gebunden sein. Ein frei gesetztes VERIFIED-Label genügt nicht. Die neuen
+Codes werden nur zugelassen, wenn ihre jeweilige exakte zusätzliche Zeile im
+übergebenen Quellenbeleg enthalten ist. Alte Auszüge bleiben für ihren
+bisherigen Umfang gültig. Das versionierte Quellenexzerpt samt ursprünglichen
+Archiv-/ZIP-Hashes steht in
+[`rules-v2.json`](../tests/fixtures/missing-minutes/rules-v2.json). Die kleinen
+[`cases-v2.json`](../tests/fixtures/missing-minutes/cases-v2.json) bilden die
+Condition-Verteilungen der archivierten AIP-/FA-/CHYM-Fälle mit vollständig
+synthetischen Handelsdatensätzen ab; reale Rohdaten bleiben außerhalb von Git.
 
 Für eine Erklärung prüft die Funktion Provider/Feed/Symbol/Endpoint, die
 tatsächlichen Request-Parameter, HTTP 200, Rohdaten-Hashes, JSON-Schema,
-Zeitstempel und Reihenfolge, vollständigen Body/Content-Length sowie ein
+Zeitstempel und Reihenfolge, vollständigen Body und dessen gemessene Länge sowie ein
 explizit leeres `next_page_token`. Die Captures müssen nach Ende der gesamten
 Minute vorliegen; das ist keine historische Verfügbarkeitszertifizierung.
 Der Trade-Request muss genau die Minute
@@ -185,6 +208,30 @@ unpassende Tapes, mindestens ein preisaktualisierender Trade, unzureichende
 Capture-Metadaten und leere Trades-Antworten bleiben `GAP_UNEXPLAINED`.
 Andere Provider/Feeds oder weitere Conditions benötigen erst eigene geprüfte
 Regeladapter; sie erhalten keine automatische Erklärung.
+
+`currency=USD` wird als tatsächlicher Requestparameter ausdrücklich akzeptiert
+und unverändert im Nachweis erhalten. Andere explizite Currency-Werte bleiben
+ungeklärt. Fehlt der Parameter im Trades-Request, wird kein USD-Wert ergänzt.
+Diese Prüfung betrifft ausschließlich Zeitstempel und Trade-Conditions:
+`numeric_price_volume_basis_compatibility=NOT_ASSESSED` stellt klar, dass weder
+eine gemeinsame Split-/Kurs-/Volumenbasis noch numerische OHLCV-Vergleichbarkeit
+nachgewiesen wird. Der bestehende Abgleich der `asof`-Identitätskonventionen
+bleibt erforderlich.
+
+Für vollständige chunked Antworten genügt eine korrekte Adapterabbildung auf
+den **bestehenden** `RawResponse`-Vertrag. `content_length` ist dort die
+gemessene Länge der gespeicherten Body-Bytes, kein HTTP-Header. Der Adapter
+übernimmt den tatsächlichen Capture-Zähler (`response_bytes`) und das vom
+Recorder durch abgeschlossenes HTTP-Framing/EOF belegte `body_complete`.
+Ein fehlender HTTP-`Content-Length`-Header bleibt in den Originalmetadaten
+fehlend; `content_length_matches=null` wird nicht als Abweichung ausgegeben.
+Der Helper kennzeichnet dies mit
+`content_length_basis=MEASURED_STORED_BODY_BYTES_NOT_HTTP_HEADER`.
+Es gibt keine neue Framing-Annahme und keine Lockerung des Gates: unbekannte
+gemessene Länge, Byte-Abweichung oder nicht belegter Body-Abschluss verhindern
+weiterhin eine Erklärung. Ein bekannter HTTP-Längen-/Framingfehler muss bereits
+beim Adapter `body_complete=false` ergeben. Gültiges JSON, Hash oder gemessene
+Bytezahl allein belegen den vollständigen Body-Abschluss nicht.
 
 Das Ergebnis enthält Provider, Feed, UTC-Intervall, berechnete Rohdaten-Hashes,
 Regelquelle/Text-Hash, Capture-Zeiten, Prüfergebnisse, Gründe und Grenzen.
