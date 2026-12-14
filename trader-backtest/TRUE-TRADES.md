@@ -5,6 +5,59 @@ Er ruft die unveränderten nativen Strategie-, Stop-Risiko-, Exit- und
 Confluence-Funktionen auf. Parameter und Daily-/Event-Studien bleiben unverändert.
 Ein Daily-`SETUP_READY` ist eine Beobachtung, kein Trade.
 
+## Separate, ausdrücklich aktivierte Entry-Zeitfensterprüfung
+
+Technische Rekonstruierbarkeit, Einhaltung des Entry-Zeitfensters und vollständige
+Handelsfreigabe sind unterschiedliche Aussagen. Der bisherige `reconstruct`-Pfad,
+seine Aufrufer und seine Ergebnis-Payloads bleiben unverändert. Die zusätzliche
+Offline-Variante `true_trade_entry_window.py` bewertet bereits gespeicherte native
+Ergebnisse, ohne Strategie-, Trigger-, Entry-, Exit- oder Kostenberechnung zu
+wiederholen:
+
+```bash
+python3 trader-backtest/true_trade_entry_window.py \
+  --results /pfad/native-technical-results.json \
+  --risk-config /pfad/frozen-risk-overrides.json \
+  --check-entry-window \
+  --output /pfad/neue-entry-window-review.json
+```
+
+`--risk-config` ist optional: Auflösung wie bei `trader-risk.check`, native
+`DEFAULTS` plus ausdrücklich übergebene Overrides. Kein automatischer Zugriff auf
+eine heutige `trader/config.json`. Native Uhrzeitwerte werden nicht dupliziert.
+Ohne `--check-entry-window` bleibt die Zeitprüfung `NOT_CHECKED`. Bestehende
+Ausgabedateien werden nicht überschrieben.
+
+Das Ergebnis enthält drei getrennte Bereiche:
+
+- `technical_reconstruction`: unverändertes natives Ergebnis, auch bei einer
+  blockierten Zeitprüfung. Technisches `TRUE_TRADE` ist keine Handelsfreigabe.
+- `entry_window`: aktiv/geprüft, `PASSED`, `BLOCKED` oder `NOT_CHECKED`, tatsächliche
+  Entry-Zeit UTC/New York, wirksame Konfiguration und native Gründe/Warnungen.
+  Ohne technischen Entry bleibt die Prüfung `NOT_CHECKED`/`NO_TECHNICAL_ENTRY`;
+  der Trigger-Zeitpunkt wird nicht ersatzweise verwendet.
+- `full_trading_approval`: immer `NOT_CHECKED`, `checked=false`. Konto, Cash,
+  Menge, Budget, Tageslimits und vollständiger Risikocheck werden nicht ersetzt.
+
+Geprüft wird `entry_time` des tatsächlich rekonstruierten Entries in
+`America/New_York` mit der vorhandenen `window_check`- und Zeitzonenlogik.
+Bei neuen technischen Rekonstruktionen ist dieselbe Variante als ausdrücklich
+separate API `reconstruct_with_entry_window(..., risk_config=...)` verfügbar.
+Sie ruft die unveränderte Rekonstruktion einmal auf und ergänzt diese Prüfung.
+Es gibt keinen Aufschub auf den Fensterbeginn, keine spätere Triggerauswahl und
+keine Änderung von Frame-, Session-, Verfügbarkeits- oder Lückenregeln.
+
+Die nativen Grenzen sind einschließlich der Grenzminute; die bestehende
+Minutenkürzung, Early-Close-Verschiebung und Kalenderwarnungen bleiben erhalten.
+Explizite `None`-/Leerstring-/`false`-Overrides deaktivieren native Grenzen;
+fehlende Schlüssel verwenden Defaults. Sind beide Grenzen deaktiviert, überspringt
+die native Funktion auch ihre Sessionprüfung (`window_disabled=true`); die
+separate technische Sessionprüfung bleibt unverändert erforderlich.
+`calendar_year_supported` kennzeichnet die vorhandene native Kalenderabdeckung;
+eine Warnung außerhalb dieser Abdeckung wird nicht als Kalendernachweis ausgegeben.
+Eine bestandene konfigurierte Zeitprüfung ist weiterhin keine vollständige
+Handelsfreigabe oder historische PIT-/Fill-Zertifizierung.
+
 Primär gelten `PIT_SAFE`, `REALISTIC` und `conservative`. Kein Broker, keine
 Orders, keine Optimierung. Ergebnisse des tatsächlichen ersten Laufs stehen in
 [TRUE-TRADES-FIRST-RUN.md](TRUE-TRADES-FIRST-RUN.md).
